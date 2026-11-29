@@ -82,9 +82,9 @@ distclean: clean
 	$(RM) core *.log gmon.out
 
 optimize:
-	$(CXX) $(CPPFLAGS)  $(LDFLAGS) -O0 -o esempio0 esempio.cpp $(LDFLAGS) $(LDLIBS)
-	$(CXX)  $(CPPFLAGS)  $(LDFLAGS) -O2 -o esempio2 esempio.cpp $(LDFLAGS) $(LDLIBS)
-	$(CXX)  $(CPPFLAGS) $(LDFLAGS) -O3 -ffast-math  -funroll-loops -msse4 -mfpmath=sse -o esempio3 esempio.cpp  $(LDLIBS)
+	$(CXX)  -O0 -std=c++20 -I. -I../../include -o esempio0 esempio.cpp 
+	$(CXX)  -O2 -std=c++20 -I. -I../../include -o esempio2 esempio.cpp 
+	$(CXX)  -O3 -std=c++20 -I. -I../../include -ffast-math  -funroll-loops -march=native -o esempio3 esempio.cpp
 	@echo
 	@echo "**version with -O0"; ./esempio0;
 	@echo
@@ -92,7 +92,7 @@ optimize:
 	@echo "**version with -O2"; ./esempio2; 
 	@echo
 	@echo
-	@echo "**version with -O3  -ffast-math -funroll-loops -msse4 -mfpmath=sse"; ./esempio3;
+	@echo "**version with -O3  -ffast-math -funroll-loops -march=native"; ./esempio3;
 debug:
 	$(CXX)  $(CPPFLAGS) $(CXXFLAGS)  -o esempio0_debug esempio.cpp $(LDFLAGS) $(LDLIBS)
 	$(CXX)  $(CPPFLAGS) $(CXXFLAGS)   -o esempio1_debug esempio_errore.cpp $(LDFLAGS) $(LDLIBS)

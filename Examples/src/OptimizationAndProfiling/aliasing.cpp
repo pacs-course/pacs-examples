@@ -3,9 +3,10 @@
 #include <vector>
 using Vet = std::vector<double>;
 //! Sums to R the convolution of A and B
+//! This is a simple version that does not handle aliasing
 //! Does not work if you alias the last two arguments
 void
-covol(Vet const &A, Vet const &B, Vet &R)
+covol(Vet const &A, Vet const &B, Vet &R) noexcept
 {
   for(unsigned int i = 0; i < A.size(); ++i)
     for(unsigned int k = B.size() - 1; k != 0; --k)
@@ -20,7 +21,7 @@ covol(Vet const &A, Vet const &B, Vet &R)
   proof function you have to pass by value!
  */
 void
-covol2(Vet const &A, Vet const &B, Vet &R)
+covol2(Vet const &A, Vet const &B, Vet &R) noexcept
 {
   for(unsigned int i = 0; i < A.size(); ++i)
     {
@@ -33,7 +34,7 @@ covol2(Vet const &A, Vet const &B, Vet &R)
 //! This version is argument alias proof (and also exception safe)! But it uses
 //! more memory Unless you move the arguments
 Vet
-covol3(Vet A, Vet B, Vet R)
+covol3(Vet A, Vet B, Vet R) noexcept
 {
   for(unsigned int i = 0; i < A.size(); ++i)
     {
