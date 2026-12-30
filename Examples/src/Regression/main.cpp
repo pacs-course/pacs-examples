@@ -10,10 +10,7 @@
 // If I have CppNumericalSolvers installed
 #ifndef NOCPPSOLVER
 #include "CostFunctionProxyCppNumSolver.hpp"
-#include "cppoptlib/meta.h"
-#include "cppoptlib/problem.h"
-#include "cppoptlib/solver/bfgssolver.h"
-#include "cppoptlib/solver/gradientdescentsolver.h"
+#include "cppoptlib/solver/bfgs.h"
 #endif
 
 #include <iostream>
@@ -78,20 +75,32 @@ main()
 #ifndef NOCPPSOLVER
   using Problem = CostFunctionProxyCppSolver<MSECostFunction<Model> >;
   Problem f(J, trainx, trainy);
-  // cppoptlib::GradientDescentSolver<Problem> solver;
-  cppoptlib::BfgsSolver<Problem> solver;
-  // Initial guess, seet to zero
-  Vector guess = Vector::Zero(model.size());
-  solver.minimize(f, guess);
-  std::cout << "\nResults from optimization\nParameters:\n " << guess
-            << std::endl;
+  using Solver = cppoptlib::solver::Bfgs<Problem>;
+  Solver solver;
+  // The monomial fit is poorly scaled: require a small gradient instead of
+  // stopping when the cost appears to plateau over a few iterations.
+  solver.stopping_progress.past = 0;
+  solver.stopping_progress.gradient_norm = 1e-10;
+#ifndef NDEBUG
+  solver.SetCallback(
+    cppoptlib::solver::PrintProgressCallback<Problem, Solver::StateType>(
+      std::cout));
+#endif
+  // Initial guess, set to zero. Minimize returns the optimized parameters.
+  Vector const guess = Vector::Zero(model.size());
+  auto const [solution, progress] =
+    solver.Minimize(f, cppoptlib::function::FunctionState(guess));
+  auto const &optParam = solution.x;
+  std::cout << "\nResults from optimization\nIterations: "
+            << progress.num_iterations << "\nTermination: " << progress.status
+            << "\nParameters:\n " << optParam << std::endl;
   std::cout << "Training MSE error:\n";
-  std::cout << "J= " << J.eval(trainx, trainy, guess) << std::endl;
+  std::cout << "J= " << J.eval(trainx, trainy, optParam) << std::endl;
   std::cout << "Generalization error:\n";
-  std::cout << J.eval(testx, testy, guess) << std::endl;
+  std::cout << J.eval(testx, testy, optParam) << std::endl;
   std::cout << "Values at the test points:\n";
-  std::cout << model.eval(testx[0], guess) << " " << model.eval(testx[1], guess)
-            << std::endl;
+  std::cout << model.eval(testx[0], optParam) << " "
+            << model.eval(testx[1], optParam) << std::endl;
 
 #endif
 }

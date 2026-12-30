@@ -40,16 +40,23 @@ HEADERS=$(wildcard *.hpp)
 #
 exe_sources=$(filter main%.cpp,$(SRCS))
 EXEC=$(exe_sources:.cpp=)
+TEST_EXEC=test_cppnumsolver
 
 #========================== NEW THE DEFINITION OF THE TARGETS
-.phony= all clean distclean doc
+.PHONY: all clean distclean doc check
 
 .DEFAULT_GOAL = all
 
 all: $(DEPEND) $(EXEC)
 
+check: $(TEST_EXEC)
+	./$(TEST_EXEC)
+
+$(TEST_EXEC): tests/test_cppnumsolver.cpp $(HEADERS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(LDFLAGS) $(LDLIBS) -o $@
+
 clean:
-	$(RM) -f $(EXEC) $(OBJS)
+	$(RM) -f $(EXEC) $(OBJS) $(TEST_EXEC)
 
 distclean:
 	$(MAKE) clean

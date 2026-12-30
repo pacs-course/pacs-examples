@@ -9,10 +9,8 @@
 #define SRC_REGRESSION_COSTFUNCTIONPROXYCPPNUMSOLVER_HPP_
 
 #include "MSECostFunction.hpp"
-#include "cppoptlib/problem.h" // from CppNumericalSolvers
+#include "cppoptlib/function.h" // from CppNumericalSolvers v2
 
-#include <iomanip>
-#include <iostream>
 #include <type_traits>
 
 namespace LinearAlgebra
@@ -21,14 +19,14 @@ namespace LinearAlgebra
  * Front-end adapter for the optional CppNumericalSolvers library.
  *
  * This header wraps a regression cost function so it satisfies the interface
- * expected by `cppoptlib::Problem<double>`.
+ * expected by `cppoptlib::function::FunctionCRTP` in CppNumericalSolvers v2.
  *
  * To use it, initialize the submodule and install the headers in the PACS
  * include tree:
  *
  * git submodule update --init --recursive
  * cd Examples/src/LinearAlgebra/CppNumericalSolvers
- * make
+ * make install
  *
  * If CppNumericalSolvers is not available, compile the regression example with
  * `NOCPPSOLVER` defined so that the optimization-based path in `main.cpp` is
@@ -46,7 +44,10 @@ namespace LinearAlgebra
  * CppNumericalSolvers expects Eigen vectors.
  */
 template <class CostFunction>
-class CostFunctionProxyCppSolver : public cppoptlib::Problem<double>
+class CostFunctionProxyCppSolver
+  : public cppoptlib::function::FunctionCRTP<
+      CostFunctionProxyCppSolver<CostFunction>, double,
+      cppoptlib::function::DifferentiabilityMode::First>
 {
 public:
   using Trait = typename CostFunction::Trait;
@@ -71,43 +72,23 @@ public:
     : M_cost{c}, M_X{X}, M_Y{Y}
   {}
 
-  //! Computes the cost function value at the parameter vector `p`.
+  //! Computes the value and, when requested, the parameter gradient.
+  /*!
+   * \param p The current parameter vector
+   * \param gradient Optional output gradient; nullptr requests only the value
+   */
   double
-  value(Parameters const &p) override
+  operator()(Parameters const &p, Vector *gradient = nullptr) const
   {
+    if(gradient)
+      *gradient = M_cost.evalDerPar(M_X, M_Y, p);
     return M_cost.eval(M_X, M_Y, p);
   }
 
-  //! Computes the gradient with respect to the parameter vector.
-  /*!
-   * \param p The current parameter vector
-   * \param grad Output gradient
-   */
-  void
-  gradient(Parameters const &p, Vector &grad) override
-  {
-    grad = M_cost.evalDerPar(M_X, M_Y, p);
-  }
-
-  // Iteration trace enabled only in debug builds.
-#ifndef NDEBUG
-  bool
-  callback(const cppoptlib::Criteria<double> &state, const Vector &x) override
-  {
-    std::cout << "(" << std::setw(2) << state.iterations << ")"
-              << " ||dx|| = " << std::fixed << std::setw(8)
-              << std::setprecision(4) << state.gradNorm
-              << " ||x|| = " << std::setw(6) << x.norm()
-              << " f(x) = " << std::setw(8) << value(x) << " x = ["
-              << std::setprecision(8) << x.transpose() << "]" << std::endl;
-    return true;
-  }
-#endif
-
 private:
   CostFunction const &M_cost;
-  Vector const &      M_X;
-  Vector const &      M_Y;
+  Vector const       &M_X;
+  Vector const       &M_Y;
 };
 } // namespace LinearAlgebra
 

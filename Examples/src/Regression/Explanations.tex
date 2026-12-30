@@ -121,7 +121,7 @@ computes its (thin) QR factorization, $A=QR$, and solves the triangular system
 
 For the QR factorization we use the tools available in the \texttt{Eigen} library.
 
-One may also minimize the cost function using an optimization algorithm. We implemented that option using the \texttt{CppNumericalSolvers} library. It is available as a git submodule, so if you have not installed the submodules, run
+One may also minimize the cost function using an optimization algorithm. We implemented that option using version 2 of the \texttt{CppNumericalSolvers} library. It is available as a git submodule, so if you have not installed the submodules, run
 \begin{verbatim}
 git submodule update --init --recursive
 \end{verbatim}
@@ -132,7 +132,7 @@ Examples/src/LinearAlgebra/CppNumericalSolvers
 \end{verbatim}
 and run
 \begin{verbatim}
-make
+make install
 \end{verbatim}
 
 To interface our code with \texttt{CppNumericalSolvers}, we created a proxy around a \texttt{CostFunction} object so that it exposes the required interface.
@@ -328,14 +328,17 @@ More interesting, perhaps, is the use of the library \texttt{CppNumericalSolvers
 \subsubsection{Interfacing with the CppNumericalSolvers library}
 Again, I do not report every detail. The class template takes as argument a \li!CostFunction!, for instance the MSE cost function shown before. The only requirement is that the cost function provide methods to compute both the value and the gradient for a given data set and parameter vector.
 
-The proxy derives from \li!cppoptlib::Problem<double>!, the generic base class for optimization methods in CppNumericalSolvers, and it must provide the methods \li!value()! and \li!gradient()!. Optionally, it may also define a \li!callback()! function to print statistics during the iterations. I enabled this only in debug builds.
+In version 2, the proxy derives from \li!cppoptlib::function::FunctionCRTP!, which uses the curiously recurring template pattern (CRTP): the derived class is passed as a template argument to its base class. We select \li!DifferentiabilityMode::First! because our cost function provides its value and gradient, but no Hessian. The proxy implements a const \li!operator()! that returns the cost and fills the gradient only when the caller supplies a non-null pointer. Iteration reporting is now a callback attached to the solver, rather than a method of the objective. I enable it only in debug builds.
 
 The relevant part of the class is:
 \begin{lstlisting}[title={CostFunctionProxyCppNumSolver.hpp}]
 namespace LinearAlgebra
 {
   template <class CostFunction>
-  class CostFunctionProxyCppSolver : public cppoptlib::Problem<double>
+  class CostFunctionProxyCppSolver
+    : public cppoptlib::function::FunctionCRTP<
+        CostFunctionProxyCppSolver<CostFunction>, double,
+        cppoptlib::function::DifferentiabilityMode::First>
   {
   public:
     using Trait = typename CostFunction::Trait;
@@ -351,30 +354,13 @@ namespace LinearAlgebra
       CostFunction const &c, Vector const &X, Vector const &Y):
       M_cost{c}, M_X{X}, M_Y{Y} {}
 
-    double value(Parameters const &p) override
+    double operator()(Parameters const &p,
+                      Vector *gradient = nullptr) const
     {
+      if(gradient)
+        *gradient = M_cost.evalDerPar(M_X, M_Y, p);
       return M_cost.eval(M_X, M_Y, p);
     }
-
-    void gradient(Parameters const &p, Vector &grad) override
-    {
-      grad = M_cost.evalDerPar(M_X, M_Y, p);
-    }
-
-#ifndef NDEBUG
-    bool callback(const cppoptlib::Criteria<double> &state,
-                  const Vector &x) override
-    {
-      std::cout << "(" << std::setw(2) << state.iterations << ")"
-                << " ||dx|| = " << std::fixed << std::setw(8)
-                << std::setprecision(4) << state.gradNorm
-                << " ||x|| = " << std::setw(6) << x.norm()
-                << " f(x) = " << std::setw(8) << value(x)
-                << " x = [" << std::setprecision(8)
-                << x.transpose() << "]" << std::endl;
-      return true;
-    }
-#endif
 
   private:
     CostFunction const &M_cost;
@@ -385,7 +371,26 @@ namespace LinearAlgebra
 \end{lstlisting}
 
 \section{The main}
-In \texttt{main.cpp} I build a small synthetic data set and test the code. Among the solvers provided by CppNumericalSolvers, I use \li!BfgsSolver!, which implements the BFGS method.
+In \texttt{main.cpp} I build a small synthetic data set and test the code. Among the solvers provided by CppNumericalSolvers v2, I use \li!cppoptlib::solver::Bfgs!, which implements the BFGS method. The initial parameter vector is wrapped in a \li!FunctionState!. The method \li!Minimize! returns both the solution and the solver's progress information; it does not overwrite the initial guess. We therefore read the fitted parameters from \li!solution.x!:
+\begin{lstlisting}[title={The v2 solver interface}]
+using Problem = CostFunctionProxyCppSolver<MSECostFunction<Model>>;
+using Solver = cppoptlib::solver::Bfgs<Problem>;
+Problem f(J, trainx, trainy);
+Solver solver;
+solver.stopping_progress.past = 0;
+solver.stopping_progress.gradient_norm = 1e-10;
+#ifndef NDEBUG
+solver.SetCallback(
+  cppoptlib::solver::PrintProgressCallback<Problem,
+    Solver::StateType>(std::cout));
+#endif
+Vector const guess = Vector::Zero(model.size());
+auto const [solution, progress] =
+  solver.Minimize(f, cppoptlib::function::FunctionState(guess));
+auto const &optParam = solution.x;
+\end{lstlisting}
+
+The monomial basis in this example is poorly scaled. We disable the default plateau test by setting \li!past = 0! and tighten the gradient tolerance to \li!1e-10! so that small changes in the cost do not end the optimization too early. The target \texttt{make check} verifies the adapter's gradient by finite differences and compares BFGS with QR on deterministic data for both an overdetermined quadratic fit and the degree-five interpolation used by the example.
 
 \section{Equivalence between Gaussian log-likelihood and least squares}
 \label{sec:logequivalence}
